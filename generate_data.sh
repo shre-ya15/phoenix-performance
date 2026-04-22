@@ -87,7 +87,12 @@ hdfs dfs -mkdir -p ${DIR}
 hdfs dfs -ls ${DIR}/${SCALE}/store_sales > /dev/null
 if [ $? -ne 0 ]; then
 	echo "Generating store sales data at scale factor $SCALE."
-	hadoop jar "$TPC_JAR" -d ${DIR}/${SCALE}/store_sales -s ${SCALE} -p ${PARALLEL} -t store_sales
+	# GenTable loads target/lib/dsdgen.jar relative to CWD — must run from tpcds-gen/.
+	GEN_ROOT="$(dirname "$(dirname "$TPC_JAR")")"
+	(
+		cd "$GEN_ROOT" || exit 1
+		hadoop jar "target/$(basename "$TPC_JAR")" -d "${DIR}/${SCALE}/store_sales" -s "${SCALE}" -p "${PARALLEL}" -t store_sales
+	) || exit 1
 fi
 
 # Disabled because of a problem with the DATE datatype.
