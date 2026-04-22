@@ -11,6 +11,15 @@ if [ -f "$SCRIPT_DIR/cluster-env.sh" ]; then
 	. "$SCRIPT_DIR/cluster-env.sh"
 fi
 
+# JDK 16+: HBase client probes java.nio.Bits via reflection (harmless warning if blocked; add-opens avoids it).
+# Override or disable by exporting PHOENIX_BULKLOAD_JAVA_OPTS (empty string = no extra JVM flags).
+if [ -z "${PHOENIX_BULKLOAD_JAVA_OPTS+x}" ]; then
+	PHOENIX_BULKLOAD_JAVA_OPTS="--add-opens java.base/java.nio=ALL-UNNAMED"
+fi
+if [ -n "$PHOENIX_BULKLOAD_JAVA_OPTS" ]; then
+	export HADOOP_CLIENT_OPTS="${HADOOP_CLIENT_OPTS:+${HADOOP_CLIENT_OPTS} }${PHOENIX_BULKLOAD_JAVA_OPTS}"
+fi
+
 PSQL=${PHOENIX_PSQL:-/usr/hdp/current/phoenix-client/bin/psql.py}
 # Hortonworks-style psql.py supports: psql.py -t TABLE zk file.csv|file.sql
 # CDH sqlline.py does not (-t is invalid). Use psql.py from the same bin/ when present.
@@ -33,6 +42,44 @@ CLIENT=${PHOENIX_CLIENT_JAR:-/usr/hdp/current/phoenix-client/phoenix-client.jar}
 HADOOP_COMPAT_JAR=/usr/hdp/current/hbase-client/lib/hbase-hadoop-compat.jar
 HADOOP2_COMPAT_JAR=/usr/hdp/current/hbase-client/lib/hbase-hadoop2-compat.jar
 LIBJARS=${PHOENIX_BULKLOAD_LIBJARS:-"$HADOOP_COMPAT_JAR,$HADOOP2_COMPAT_JAR"}
+
+# Jar containing org.apache.hbase.thirdparty.com.google.protobuf.* (often hbase-thirdparty on Apache tarballs;
+# CDH may use another name or embed classes — discover by glob, then by scanning jars).
+find_hbase_thirdparty_proto_jar() {
+	for _g in \
+		/opt/cloudera/parcels/CDH-*/lib/hbase/lib/hbase-thirdparty-*.jar \
+		/opt/cloudera/parcels/CDH-*/lib/hbase/lib/hbase-shaded-protobuf-*.jar \
+		/opt/cloudera/parcels/CDH-*/jars/hbase-thirdparty-*.jar \
+		/opt/cloudera/parcels/CDH-*/jars/hbase-shaded-protobuf-*.jar
+	do
+		_cand=$(ls -1 $_g 2>/dev/null | head -1)
+		if [ -f "$_cand" ]; then
+			echo "$_cand"
+			return 0
+		fi
+	done
+	_pr=$(ls -1d /opt/cloudera/parcels/CDH-* 2>/dev/null | head -1)
+	if [ -n "$_pr" ] && [ -d "$_pr/lib/hbase/lib" ]; then
+		for _j in "$_pr"/lib/hbase/lib/*.jar; do
+			[ -f "$_j" ] || continue
+			jar tf "$_j" 2>/dev/null | grep -q 'org/apache/hbase/thirdparty/com/google/protobuf/ProtocolMessageEnum.class' || continue
+			echo "$_j"
+			return 0
+		done
+	fi
+	if [ -n "$_pr" ] && [ -d "$_pr/jars" ]; then
+		for _j in "$_pr"/jars/hbase*.jar; do
+			[ -f "$_j" ] || continue
+			jar tf "$_j" 2>/dev/null | grep -q 'org/apache/hbase/thirdparty/com/google/protobuf/ProtocolMessageEnum.class' || continue
+			echo "$_j"
+			return 0
+		done
+	fi
+	return 1
+}
+
+_ht_auto=$(find_hbase_thirdparty_proto_jar) || _ht_auto=
+
 # CsvBulkLoadTool -libjars must exist on disk. CDH uses versioned parcels (CDH-7.x.../jars), not .../parcels/CDH/jars.
 _first_lib=$(echo "$LIBJARS" | cut -d, -f1)
 if [ ! -f "$_first_lib" ]; then
@@ -41,21 +88,45 @@ if [ ! -f "$_first_lib" ]; then
 	if [ -f "$_c1" ] && [ -f "$_c2" ]; then
 		echo "Auto-selected CDH parcel compat jars for -libjars (set PHOENIX_BULKLOAD_LIBJARS to override)." >&2
 		LIBJARS="$_c1,$_c2"
+		if [ -n "$_ht_auto" ]; then
+			LIBJARS="${LIBJARS},${_ht_auto}"
+			echo "Also added protobuf/thirdparty jar for -libjars: $_ht_auto" >&2
+		fi
 	else
 		echo "ERROR: Missing hbase-hadoop*-compat jars. First path was: $_first_lib" >&2
-		echo "Set PHOENIX_BULKLOAD_LIBJARS to two comma-separated existing JARs (see cluster-env.sh.example)." >&2
+		echo "Set PHOENIX_BULKLOAD_LIBJARS to comma-separated existing JARs (see cluster-env.sh.example)." >&2
 		exit 1
 	fi
+elif [ -n "$_ht_auto" ]; then
+	# User set LIBJARS but may have omitted thirdparty; append if not already listed.
+	case ",${LIBJARS}," in
+	*,"${_ht_auto}",*) ;;
+	*)
+		LIBJARS="${LIBJARS},${_ht_auto}"
+		echo "Appended protobuf/thirdparty jar to -libjars: $_ht_auto" >&2
+		;;
+	esac
 fi
 HADOOP_CP_DEFAULT=/etc/hbase/conf:/usr/hdp/current/hbase-client/lib/hbase-protocol.jar
 _proto2=$(echo "$HADOOP_CP_DEFAULT" | cut -d: -f2)
 if [ ! -f "$_proto2" ]; then
 	_hp=$(ls -1 /opt/cloudera/parcels/CDH-*/lib/hbase/lib/hbase-protocol-*.jar 2>/dev/null | head -1)
 	if [ -f "$_hp" ]; then
-		HADOOP_CP_DEFAULT="/etc/hbase/conf:$_hp"
+		# SecurityInfo needs org.apache.hbase.thirdparty.com.google.protobuf (separate jar on some distros).
+		if [ -n "$_ht_auto" ]; then
+			HADOOP_CP_DEFAULT="/etc/hbase/conf:${_hp}:${_ht_auto}"
+		else
+			echo "WARN: No jar with org.apache.hbase.thirdparty protobuf found under CDH parcel (tried globs + jar tf scan)." >&2
+			echo "      Set PHOENIX_BULKLOAD_HADOOP_CLASSPATH or PHOENIX_BULKLOAD_EXTRA_CLASSPATH. See cluster-env.sh.example." >&2
+			HADOOP_CP_DEFAULT="/etc/hbase/conf:${_hp}"
+		fi
 	fi
 fi
 export HADOOP_CLASSPATH=${PHOENIX_BULKLOAD_HADOOP_CLASSPATH:-$HADOOP_CP_DEFAULT}
+# Optional colon-separated append even when PHOENIX_BULKLOAD_HADOOP_CLASSPATH is set.
+if [ -n "${PHOENIX_BULKLOAD_EXTRA_CLASSPATH:-}" ]; then
+	export HADOOP_CLASSPATH="${HADOOP_CLASSPATH}:${PHOENIX_BULKLOAD_EXTRA_CLASSPATH}"
+fi
 
 function usage {
 	echo "Usage: load_data.sh scale_factor zk [hdfs_work_directory]"

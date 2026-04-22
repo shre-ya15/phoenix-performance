@@ -1,3 +1,5 @@
+**Full step-by-step (commands, exports, paths, troubleshooting):** see **[`DATAGEN_DATALOAD_RUNBOOK.md`](DATAGEN_DATALOAD_RUNBOOK.md)**.
+
 Sample instructions:
 
 	# Copy cluster-env.sh.example → cluster-env.sh and set PHOENIX_PERF_HDFS_BASE (durable HDFS prefix),

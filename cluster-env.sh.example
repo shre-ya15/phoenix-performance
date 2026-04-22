@@ -18,12 +18,31 @@
 # export PHOENIX_PSQL=/opt/cloudera/parcels/CDH/lib/phoenix/bin/sqlline.py
 # export PHOENIX_CLIENT_JAR=/opt/cloudera/parcels/CDH/lib/phoenix/phoenix-client.jar
 #
+# Large tables: ddl/Secondary*.sql use CREATE INDEX ... ASYNC so builds run as MR jobs, not 60s client scans.
+# If a sync CREATE INDEX failed, drop before retry: DROP INDEX store_index ON store_sales;
+# Watch async index build in sqlline:  !indexes STORE_SALES
+# (Avoid INDEX_NAME on SYSTEM.CATALOG — not a column in many Phoenix builds. See ddl/CheckAsyncIndexes.sql.)
+#
+# sqlline JVM tuning (optional; CDH phoenix bin may honor PHOENIX_OPTS — check bin/sqlline.py):
+# export PHOENIX_OPTS="-Dhbase.rpc.timeout=600000 -Dhbase.client.scanner.timeout.period=600000 -Dphoenix.query.timeoutMs=3600000"
+#
+# Broken /bin/sh `which` on some hosts when starting sqlline — use a clean env:
+# env -i HOME="$HOME" PATH="/usr/bin:/bin:$PATH" USER="$USER" "$PSQL" "$ZK" "$REPO/ddl/SecondaryStore.sql"
+#
 # --- CsvBulkLoadTool: HBase Hadoop compat JARs (comma-separated) --------------------
 # CDH: use the *versioned* parcel dir (or omit PHOENIX_BULKLOAD_LIBJARS — load_data.sh auto-detects CDH-*).
 # Wrong: /opt/cloudera/parcels/CDH/jars/... (symlink may not exist).
 # Example:
 # export PHOENIX_BULKLOAD_LIBJARS=/opt/cloudera/parcels/CDH-7.3.2-1.cdh7.3.2.p0.77083870/jars/hbase-hadoop-compat-2.6.3.7.3.2.0-957.jar,/opt/cloudera/parcels/CDH-7.3.2-1.cdh7.3.2.p0.77083870/jars/hbase-hadoop2-compat-2.6.3.7.3.2.0-957.jar
+# load_data.sh auto-finds the protobuf/thirdparty jar (NoClassDef ProtocolMessageEnum); append manually if needed:
+# export PHOENIX_BULKLOAD_EXTRA_CLASSPATH=/path/to/jar-that-contains-org.apache.hbase.thirdparty.protobuf.jar
 # export PHOENIX_BULKLOAD_HADOOP_CLASSPATH=/etc/hbase/conf:/opt/cloudera/parcels/CDH-7.3.2-1.cdh7.3.2.p0.77083870/lib/hbase/lib/hbase-protocol-2.6.3.7.3.2.0-957.jar
+# Find that jar on the host (run on gateway):
+#   P=$(ls -1d /opt/cloudera/parcels/CDH-* | head -1)
+#   for j in "$P"/lib/hbase/lib/*.jar "$P"/jars/hbase*.jar; do [ -f "$j" ] || continue; jar tf "$j" 2>/dev/null | grep -q ProtocolMessageEnum && echo "$j"; done
+#
+# JDK 17: CsvBulkLoad client JVM (defaults applied by load_data.sh; set empty to disable):
+# export PHOENIX_BULKLOAD_JAVA_OPTS="--add-opens java.base/java.nio=ALL-UNNAMED"
 #
 # HDP defaults are baked into load_data.sh if these are unset.
 #
