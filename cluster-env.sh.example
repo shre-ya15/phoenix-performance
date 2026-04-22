@@ -19,9 +19,11 @@
 # export PHOENIX_CLIENT_JAR=/opt/cloudera/parcels/CDH/lib/phoenix/phoenix-client.jar
 #
 # --- CsvBulkLoadTool: HBase Hadoop compat JARs (comma-separated) --------------------
-# CDH (adjust parcel path / filenames to match your node):
-# export PHOENIX_BULKLOAD_LIBJARS=/opt/cloudera/parcels/CDH/jars/hbase-hadoop-compat.jar,/opt/cloudera/parcels/CDH/jars/hbase-hadoop2-compat.jar
-# export PHOENIX_BULKLOAD_HADOOP_CLASSPATH=/etc/hbase/conf:/opt/cloudera/parcels/CDH/lib/hbase/lib/hbase-protocol.jar
+# CDH: use the *versioned* parcel dir (or omit PHOENIX_BULKLOAD_LIBJARS — load_data.sh auto-detects CDH-*).
+# Wrong: /opt/cloudera/parcels/CDH/jars/... (symlink may not exist).
+# Example:
+# export PHOENIX_BULKLOAD_LIBJARS=/opt/cloudera/parcels/CDH-7.3.2-1.cdh7.3.2.p0.77083870/jars/hbase-hadoop-compat-2.6.3.7.3.2.0-957.jar,/opt/cloudera/parcels/CDH-7.3.2-1.cdh7.3.2.p0.77083870/jars/hbase-hadoop2-compat-2.6.3.7.3.2.0-957.jar
+# export PHOENIX_BULKLOAD_HADOOP_CLASSPATH=/etc/hbase/conf:/opt/cloudera/parcels/CDH-7.3.2-1.cdh7.3.2.p0.77083870/lib/hbase/lib/hbase-protocol-2.6.3.7.3.2.0-957.jar
 #
 # HDP defaults are baked into load_data.sh if these are unset.
 #

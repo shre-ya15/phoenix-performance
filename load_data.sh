@@ -33,7 +33,28 @@ CLIENT=${PHOENIX_CLIENT_JAR:-/usr/hdp/current/phoenix-client/phoenix-client.jar}
 HADOOP_COMPAT_JAR=/usr/hdp/current/hbase-client/lib/hbase-hadoop-compat.jar
 HADOOP2_COMPAT_JAR=/usr/hdp/current/hbase-client/lib/hbase-hadoop2-compat.jar
 LIBJARS=${PHOENIX_BULKLOAD_LIBJARS:-"$HADOOP_COMPAT_JAR,$HADOOP2_COMPAT_JAR"}
+# CsvBulkLoadTool -libjars must exist on disk. CDH uses versioned parcels (CDH-7.x.../jars), not .../parcels/CDH/jars.
+_first_lib=$(echo "$LIBJARS" | cut -d, -f1)
+if [ ! -f "$_first_lib" ]; then
+	_c1=$(ls -1 /opt/cloudera/parcels/CDH-*/jars/hbase-hadoop-compat-*.jar 2>/dev/null | head -1)
+	_c2=$(ls -1 /opt/cloudera/parcels/CDH-*/jars/hbase-hadoop2-compat-*.jar 2>/dev/null | head -1)
+	if [ -f "$_c1" ] && [ -f "$_c2" ]; then
+		echo "Auto-selected CDH parcel compat jars for -libjars (set PHOENIX_BULKLOAD_LIBJARS to override)." >&2
+		LIBJARS="$_c1,$_c2"
+	else
+		echo "ERROR: Missing hbase-hadoop*-compat jars. First path was: $_first_lib" >&2
+		echo "Set PHOENIX_BULKLOAD_LIBJARS to two comma-separated existing JARs (see cluster-env.sh.example)." >&2
+		exit 1
+	fi
+fi
 HADOOP_CP_DEFAULT=/etc/hbase/conf:/usr/hdp/current/hbase-client/lib/hbase-protocol.jar
+_proto2=$(echo "$HADOOP_CP_DEFAULT" | cut -d: -f2)
+if [ ! -f "$_proto2" ]; then
+	_hp=$(ls -1 /opt/cloudera/parcels/CDH-*/lib/hbase/lib/hbase-protocol-*.jar 2>/dev/null | head -1)
+	if [ -f "$_hp" ]; then
+		HADOOP_CP_DEFAULT="/etc/hbase/conf:$_hp"
+	fi
+fi
 export HADOOP_CLASSPATH=${PHOENIX_BULKLOAD_HADOOP_CLASSPATH:-$HADOOP_CP_DEFAULT}
 
 function usage {
