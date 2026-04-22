@@ -11,6 +11,8 @@ import time
 DEBUG = 1
 TESTHOSTS    = "../clienthosts"
 CLUSTERHOSTS = "../clusterhosts"
+DEPLOY_BASE = os.environ.get('PHOENIX_PERF_DEPLOY_BASE', '/root/phoenix-performance')
+JMETER_JMX = os.environ.get('PHOENIX_PERF_JMETER_JMX', DEPLOY_BASE + '/temp.jmx')
 
 def fullShutdown(*args):
 	for p in args:
@@ -37,7 +39,7 @@ def runJmeter():
         if DEBUG:
                 print "runJmeter()"
 	# See if JMeter is properly deployed everywhere.
-	testJmeter = 'pdsh -S -w ^' + TESTHOSTS + ' "test -e /tmp/phoenix-performance/apache-jmeter*/lib/phoenix*.jar"'
+	testJmeter = 'pdsh -S -w ^' + TESTHOSTS + ' "test -e ' + DEPLOY_BASE + '/apache-jmeter*/lib/phoenix*.jar"'
 	runCommand(testJmeter, "JMeter is not properly deployed on all nodes")
 
 	# Clean up prior runs.
@@ -47,11 +49,11 @@ def runJmeter():
 	runCommand(cleanupLocal, "Cleanup failed")
 
 	# Deploy the temp JMX on all nodes.
-	distJmx = "pdcp -w ^" + TESTHOSTS + " temp.jmx /tmp/temp.jmx"
+	distJmx = "pdcp -w ^" + TESTHOSTS + " temp.jmx " + JMETER_JMX
 	runCommand(distJmx, "Failed to deploy JMeter spec")
 
 	# Run JMeter on all nodes.
-	runJmeter = 'pdsh -S -w ^' + TESTHOSTS + ' "/tmp/phoenix-performance/apache-jmeter*/bin/jmeter -n -t /tmp/temp.jmx"'
+	runJmeter = 'pdsh -S -w ^' + TESTHOSTS + ' "' + DEPLOY_BASE + '/apache-jmeter*/bin/jmeter -n -t ' + JMETER_JMX + '"'
 	p = runCommand(runJmeter, "JMeter execution failed", background=True)
 	return p
 

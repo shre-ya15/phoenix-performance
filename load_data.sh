@@ -2,14 +2,27 @@
 
 # Use the Phoenix bulk loader to load data.
 # Data needs to have been generated using generate_data.sh prior to this step.
+#
+# Paths default to Hortonworks-style locations; override with cluster-env.sh or env vars
+# (see cluster-env.sh.example for CDH).
 
-PSQL=/usr/hdp/current/phoenix-client/bin/psql.py
+SCRIPT_DIR=$(CDPATH= cd -- "$(dirname "$0")" && pwd)
+if [ -f "$SCRIPT_DIR/cluster-env.sh" ]; then
+	. "$SCRIPT_DIR/cluster-env.sh"
+fi
 
-CLIENT=/usr/hdp/current/phoenix-client/phoenix-client.jar
+PSQL=${PHOENIX_PSQL:-/usr/hdp/current/phoenix-client/bin/psql.py}
+CLIENT=${PHOENIX_CLIENT_JAR:-/usr/hdp/current/phoenix-client/phoenix-client.jar}
+HADOOP_COMPAT_JAR=/usr/hdp/current/hbase-client/lib/hbase-hadoop-compat.jar
+HADOOP2_COMPAT_JAR=/usr/hdp/current/hbase-client/lib/hbase-hadoop2-compat.jar
+LIBJARS=${PHOENIX_BULKLOAD_LIBJARS:-"$HADOOP_COMPAT_JAR,$HADOOP2_COMPAT_JAR"}
+HADOOP_CP_DEFAULT=/etc/hbase/conf:/usr/hdp/current/hbase-client/lib/hbase-protocol.jar
+export HADOOP_CLASSPATH=${PHOENIX_BULKLOAD_HADOOP_CLASSPATH:-$HADOOP_CP_DEFAULT}
 
 function usage {
-	echo "Usage: load_data.sh scale_factor zk [temp_directory]"
-	echo "Ex: load_data.sh 10 sandbox.hortonworks.com:2181:/hbase-unsecure"
+	echo "Usage: load_data.sh scale_factor zk [hdfs_work_directory]"
+	echo "  hdfs_work_directory can be omitted if PHOENIX_PERF_HDFS_BASE is set."
+	echo "Ex: load_data.sh 10 sandbox.hortonworks.com:2181:/hbase-unsecure /user/me/phoenix-tpcds"
 	exit 1
 }
 
@@ -23,37 +36,38 @@ if [ X"$ZOOKEEPER" = "X" ]; then
 	usage
 fi
 if [ X"$DIR" = "X" ]; then
-	DIR=/tmp/phoenix-generate
+	DIR=$PHOENIX_PERF_HDFS_BASE
 fi
+if [ X"$DIR" = "X" ]; then
+	echo "ERROR: Pass hdfs_work_directory as the third argument or set PHOENIX_PERF_HDFS_BASE." >&2
+	usage
+fi
+
+export LIBJARS
 
 # Create the tables in Phoenix.
 echo "Creating tables in Phoenix"
-${PSQL} ${ZOOKEEPER} ddl/CreateTables.sql
+${PSQL} ${ZOOKEEPER} ${SCRIPT_DIR}/ddl/CreateTables.sql
 
 # Pre-split STORE_SALES 128 ways.
 echo "Pre-splitting STORE_SALES"
 
 # Ensure the table does not keep deleted records.
-cat ddl/disableKeepDeleted | hbase shell
+cat ${SCRIPT_DIR}/ddl/disableKeepDeleted | hbase shell
 
 # Load some data so we can split the table.
-${PSQL} -t STORE_SALES ${ZOOKEEPER} ddl/50kRecords.csv
+${PSQL} -t STORE_SALES ${ZOOKEEPER} ${SCRIPT_DIR}/ddl/50kRecords.csv
 
 # Run the split and balancer
-cat ddl/presplit | hbase shell
+cat ${SCRIPT_DIR}/ddl/presplit | hbase shell
 
 # Delete the data we added
-${PSQL} -t STORE_SALES ${ZOOKEEPER} ddl/DeleteFromStoreSales.sql
+${PSQL} -t STORE_SALES ${ZOOKEEPER} ${SCRIPT_DIR}/ddl/DeleteFromStoreSales.sql
 
 # Run a major compaction
-cat ddl/majorCompactStoreSales | hbase shell
+cat ${SCRIPT_DIR}/ddl/majorCompactStoreSales | hbase shell
 
 # Bulk load the tables.
-HADOOP_COMPAT=/usr/hdp/current/hbase-client/lib/hbase-hadoop-compat.jar
-HADOOP2_COMPAT=/usr/hdp/current/hbase-client/lib/hbase-hadoop2-compat.jar
-export LIBJARS=$HADOOP_COMPAT,$HADOOP2_COMPAT
-export HADOOP_CLASSPATH=/etc/hbase/conf:/usr/hdp/current/hbase-client/lib/hbase-protocol.jar
-
 TABLES="store_sales"
 for t in $TABLES; do
 	echo "Loading $t"
@@ -74,13 +88,21 @@ for t in $TABLES; do
 		-d '|'
 done
 
-# Load date dimension. Needed a special hack to work around date requiring time.
-hadoop fs -copyFromLocal data/date_dim.txt /tmp
+# Load date dimension (bundled file). Stage next to generated data on HDFS — not under /tmp.
+DATE_DIM_HDFS=${DIR}/date_dim.txt
+echo "Staging date_dim to ${DATE_DIM_HDFS}"
+hdfs dfs -mkdir -p ${DIR}
+hdfs dfs -put -f ${SCRIPT_DIR}/data/date_dim.txt ${DATE_DIM_HDFS}
 hadoop jar ${CLIENT} \
 	org.apache.phoenix.mapreduce.CsvBulkLoadTool \
 	-libjars ${LIBJARS} \
 	--table DATE_DIM \
-	--input /tmp/date_dim.txt \
+	--input ${DATE_DIM_HDFS} \
 	--zookeeper=${ZOOKEEPER} \
 	-g \
 	-d '|'
+
+echo "Optional: apply indexes and views with Phoenix SQL:"
+echo "  ${PSQL} ${ZOOKEEPER} ${SCRIPT_DIR}/ddl/SecondaryStore.sql"
+echo "  ${PSQL} ${ZOOKEEPER} ${SCRIPT_DIR}/ddl/SecondaryCustomer.sql"
+echo "  ${PSQL} ${ZOOKEEPER} ${SCRIPT_DIR}/ddl/CreateViews.sql"

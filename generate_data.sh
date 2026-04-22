@@ -2,8 +2,14 @@
 
 # Use the TPC-DS data generator to generate delimited data. We don't use the full schema, just a few tables.
 
+SCRIPT_DIR=$(CDPATH= cd -- "$(dirname "$0")" && pwd)
+if [ -f "$SCRIPT_DIR/cluster-env.sh" ]; then
+	. "$SCRIPT_DIR/cluster-env.sh"
+fi
+
 function usage {
-	echo "Usage: generate_data.sh scale_factor [temp_directory]"
+	echo "Usage: generate_data.sh scale_factor [hdfs_work_directory]"
+	echo "  hdfs_work_directory can be omitted if PHOENIX_PERF_HDFS_BASE is set (see cluster-env.sh.example)."
 	exit 1
 }
 
@@ -21,7 +27,12 @@ if [ X"$SCALE" = "X" ]; then
 	usage
 fi
 if [ X"$DIR" = "X" ]; then
-	DIR=/tmp/phoenix-generate
+	DIR=$PHOENIX_PERF_HDFS_BASE
+fi
+if [ X"$DIR" = "X" ]; then
+	echo "ERROR: Pass hdfs_work_directory as the second argument or set PHOENIX_PERF_HDFS_BASE." >&2
+	echo "Avoid relying on /tmp; use a durable HDFS prefix (e.g. /user/\$USER/phoenix-tpcds)." >&2
+	usage
 fi
 
 # Check for all the stuff I need to function.

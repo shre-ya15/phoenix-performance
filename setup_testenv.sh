@@ -1,5 +1,10 @@
 #!/bin/sh
 
+SCRIPT_DIR=$(CDPATH= cd -- "$(dirname "$0")" && pwd)
+if [ -f "$SCRIPT_DIR/cluster-env.sh" ]; then
+	. "$SCRIPT_DIR/cluster-env.sh"
+fi
+
 # Check for all the stuff I need to function.
 for f in pdsh pdcp; do
 	which $f > /dev/null 2>&1
@@ -30,9 +35,9 @@ if [ $SKIP -ne 1 ]; then
 	fi
 fi
 
-# Copy to our test machines.
-BASEDIR=/tmp/phoenix-performance
-echo "Deploying JMeter to hosts defined in testhosts:"
+# Copy to our test machines (override with PHOENIX_PERF_DEPLOY_BASE).
+BASEDIR=${PHOENIX_PERF_DEPLOY_BASE:-/root/phoenix-performance}
+echo "Deploying JMeter under ${BASEDIR} on hosts listed in clienthosts:"
 cat clienthosts
 pdsh -w ^clienthosts "mkdir -p $BASEDIR"
 pdcp -w ^clienthosts $FILE $BASEDIR

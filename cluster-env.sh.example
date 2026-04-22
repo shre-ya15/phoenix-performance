@@ -1,0 +1,22 @@
+# Copy to cluster-env.sh and adjust for your cluster (CDH, HDP, or tarball install).
+# Scripts source cluster-env.sh from the repo root when present (same directory as
+# generate_data.sh / load_data.sh). cluster-env.sh is gitignored.
+#
+# --- HDFS workspace (no /tmp): generated TPC-DS data + date_dim staging ----------
+# export PHOENIX_PERF_HDFS_BASE=/user/$(whoami)/phoenix-tpcds
+#
+# --- Phoenix client (CDH parcel example; replace CDH version if needed) ------------
+# export PHOENIX_PSQL=/opt/cloudera/parcels/CDH/lib/phoenix/bin/sqlline.py
+# Some installs use psql.py instead of sqlline.py; either works if it accepts the same args.
+# export PHOENIX_CLIENT_JAR=/opt/cloudera/parcels/CDH/lib/phoenix/phoenix-client.jar
+#
+# --- CsvBulkLoadTool: HBase Hadoop compat JARs (comma-separated) --------------------
+# CDH (adjust parcel path / filenames to match your node):
+# export PHOENIX_BULKLOAD_LIBJARS=/opt/cloudera/parcels/CDH/jars/hbase-hadoop-compat.jar,/opt/cloudera/parcels/CDH/jars/hbase-hadoop2-compat.jar
+# export PHOENIX_BULKLOAD_HADOOP_CLASSPATH=/etc/hbase/conf:/opt/cloudera/parcels/CDH/lib/hbase/lib/hbase-protocol.jar
+#
+# HDP defaults are baked into load_data.sh if these are unset.
+#
+# --- JMeter bundle path on hosts listed in clienthosts (setup_testenv.sh / runTest.py) -----
+# export PHOENIX_PERF_DEPLOY_BASE=/root/phoenix-performance
+# export PHOENIX_PERF_JMETER_JMX=/root/phoenix-performance/temp.jmx
