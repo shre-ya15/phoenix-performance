@@ -12,6 +12,23 @@ if [ -f "$SCRIPT_DIR/cluster-env.sh" ]; then
 fi
 
 PSQL=${PHOENIX_PSQL:-/usr/hdp/current/phoenix-client/bin/psql.py}
+# Hortonworks-style psql.py supports: psql.py -t TABLE zk file.csv|file.sql
+# CDH sqlline.py does not (-t is invalid). Use psql.py from the same bin/ when present.
+PHOENIX_BIN=$(dirname "$PSQL")
+PSQL_TABLE_OPS=$PSQL
+if [ -x "$PHOENIX_BIN/psql.py" ]; then
+	PSQL_TABLE_OPS=$PHOENIX_BIN/psql.py
+elif [ -n "${PHOENIX_PSQL_TABLE:-}" ] && [ -x "${PHOENIX_PSQL_TABLE}" ]; then
+	PSQL_TABLE_OPS=${PHOENIX_PSQL_TABLE}
+else
+	case "$PSQL" in
+	*sqlline*)
+		echo "ERROR: ${PSQL} is sqlline.py; seed CSV / table-scoped SQL need psql.py." >&2
+		echo "Set PHOENIX_PSQL to psql.py, or install it next to sqlline (e.g. .../phoenix/bin/psql.py)." >&2
+		exit 1
+		;;
+	esac
+fi
 CLIENT=${PHOENIX_CLIENT_JAR:-/usr/hdp/current/phoenix-client/phoenix-client.jar}
 HADOOP_COMPAT_JAR=/usr/hdp/current/hbase-client/lib/hbase-hadoop-compat.jar
 HADOOP2_COMPAT_JAR=/usr/hdp/current/hbase-client/lib/hbase-hadoop2-compat.jar
@@ -56,13 +73,13 @@ echo "Pre-splitting STORE_SALES"
 cat ${SCRIPT_DIR}/ddl/disableKeepDeleted | hbase shell
 
 # Load some data so we can split the table.
-${PSQL} -t STORE_SALES ${ZOOKEEPER} ${SCRIPT_DIR}/ddl/50kRecords.csv
+${PSQL_TABLE_OPS} -t STORE_SALES ${ZOOKEEPER} ${SCRIPT_DIR}/ddl/50kRecords.csv
 
 # Run the split and balancer
 cat ${SCRIPT_DIR}/ddl/presplit | hbase shell
 
 # Delete the data we added
-${PSQL} -t STORE_SALES ${ZOOKEEPER} ${SCRIPT_DIR}/ddl/DeleteFromStoreSales.sql
+${PSQL_TABLE_OPS} -t STORE_SALES ${ZOOKEEPER} ${SCRIPT_DIR}/ddl/DeleteFromStoreSales.sql
 
 # Run a major compaction
 cat ${SCRIPT_DIR}/ddl/majorCompactStoreSales | hbase shell

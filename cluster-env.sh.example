@@ -9,8 +9,10 @@
 # export PHOENIX_PERF_HDFS_BASE=/user/$(whoami)/phoenix-tpcds
 #
 # --- Phoenix client (CDH parcel example; replace CDH version if needed) ------------
+# Phoenix: load_data.sh uses sqlline for CreateTables if you set PHOENIX_PSQL to sqlline;
+# CSV seed + delete need psql.py (-t TABLE ...). A sibling .../bin/psql.py is used automatically.
+# Optional: export PHOENIX_PSQL_TABLE=/opt/cloudera/parcels/CDH/lib/phoenix/bin/psql.py
 # export PHOENIX_PSQL=/opt/cloudera/parcels/CDH/lib/phoenix/bin/sqlline.py
-# Some installs use psql.py instead of sqlline.py; either works if it accepts the same args.
 # export PHOENIX_CLIENT_JAR=/opt/cloudera/parcels/CDH/lib/phoenix/phoenix-client.jar
 #
 # --- CsvBulkLoadTool: HBase Hadoop compat JARs (comma-separated) --------------------
