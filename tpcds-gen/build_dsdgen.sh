@@ -15,4 +15,5 @@ if ls "../../patches/${MYOS}"/*.patch >/dev/null 2>&1; then
 	cat "../../patches/${MYOS}"/*.patch | patch -p1 -f
 fi
 make clean
-make dsdgen
+# GCC 10+ defaults to -fno-common; TPC-DS dsdgen relies on common symbols → link errors without this.
+make dsdgen CFLAGS="-D_FILE_OFFSET_BITS=64 -D_LARGEFILE_SOURCE -DYYDEBUG -DLINUX -g -Wall -fcommon"
