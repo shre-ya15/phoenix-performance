@@ -1,5 +1,3 @@
-MYOS=$(shell uname -s)
-
 all: target/lib/dsdgen.jar target/tpcds-gen-1.0-SNAPSHOT.jar
 
 target/tpcds-gen-1.0-SNAPSHOT.jar: $(shell find -name *.java) 
@@ -16,9 +14,7 @@ target/lib/dsdgen.jar: target/tools/dsdgen
 	cd target/; mkdir -p lib/; ( jar cvf lib/dsdgen.jar tools/ || gjar cvf lib/dsdgen.jar tools/ )
 
 target/tools/dsdgen: target/tpcds_kit.zip
-	test -d target/tools/ || (cd target; unzip -q tpcds_kit.zip; cd tools; cat ../../patches/all/*.patch | patch -p0 )
-	cd target/tools; if ls ../../patches/$(MYOS)/*.patch >/dev/null 2>&1; then cat ../../patches/$(MYOS)/*.patch | patch -p1; fi
-	cd target/tools; make clean; make dsdgen
+	./build_dsdgen.sh
 
 clean:
 	mvn clean
