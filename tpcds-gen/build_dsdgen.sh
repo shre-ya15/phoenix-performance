@@ -8,11 +8,11 @@ test -d target/tools/ || (
 	cd target
 	unzip -q tpcds_kit.zip
 	cd tools
-	cat ../../patches/all/*.patch | patch -p0
+	cat ../../patches/all/*.patch | patch -p0 -f
 )
 cd target/tools
 if ls "../../patches/${MYOS}"/*.patch >/dev/null 2>&1; then
-	cat "../../patches/${MYOS}"/*.patch | patch -p1
+	cat "../../patches/${MYOS}"/*.patch | patch -p1 -f
 fi
 make clean
 make dsdgen
