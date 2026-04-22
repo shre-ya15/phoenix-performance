@@ -6,3 +6,4 @@ hbase*.jar
 tpcds-gen/*.o
 tpcds-gen/target
 cluster-env.sh
+phoenix-performance-cluster.tar.gz
