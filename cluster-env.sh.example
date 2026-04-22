@@ -2,6 +2,9 @@
 #
 # MapReduce note: many CDH clusters ban YARN applications for user "hdfs". Run generate_data.sh
 # with kinit as hbase (or another non-banned account) and use an HDFS work dir that user can write.
+#
+# load_data.sh: optional — skip HBase presplit/balancer (HBase 2.x often errors on repeated split 'TABLE'):
+# export PHOENIX_PERF_SKIP_PRESPLIT=1
 # Scripts source cluster-env.sh from the repo root when present (same directory as
 # generate_data.sh / load_data.sh). cluster-env.sh is gitignored.
 #

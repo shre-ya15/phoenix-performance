@@ -75,8 +75,12 @@ cat ${SCRIPT_DIR}/ddl/disableKeepDeleted | hbase shell
 # Load some data so we can split the table.
 ${PSQL_TABLE_OPS} -t STORE_SALES ${ZOOKEEPER} ${SCRIPT_DIR}/ddl/50kRecords.csv
 
-# Run the split and balancer
-cat ${SCRIPT_DIR}/ddl/presplit | hbase shell
+# Run the split and balancer (see ddl/presplit; set PHOENIX_PERF_SKIP_PRESPLIT=1 to skip on HBase 2.x dev clusters)
+if [ "${PHOENIX_PERF_SKIP_PRESPLIT:-0}" != "1" ]; then
+	cat ${SCRIPT_DIR}/ddl/presplit | hbase shell
+else
+	echo "Skipping presplit (PHOENIX_PERF_SKIP_PRESPLIT=1)"
+fi
 
 # Delete the data we added
 ${PSQL_TABLE_OPS} -t STORE_SALES ${ZOOKEEPER} ${SCRIPT_DIR}/ddl/DeleteFromStoreSales.sql

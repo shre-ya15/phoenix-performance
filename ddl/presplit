@@ -1,26 +1,7 @@
-SLEEP_TIME=20
-LONG_SLEEP_TIME=30
+# HBase 2.x: repeated `split 'TABLE'` often fails with NOT splittable / bestSplitPoint=null
+# after the first split (regions too small). The old 8× split loop is not useful here.
+# One split + balancer after the 50k-row seed is enough for many clusters; bulk load will grow regions.
 split 'STORE_SALES'
-sleep(SLEEP_TIME)
-split 'STORE_SALES'
-sleep(SLEEP_TIME)
-split 'STORE_SALES'
-sleep(SLEEP_TIME)
-split 'STORE_SALES'
-sleep(SLEEP_TIME)
-split 'STORE_SALES'
-sleep(LONG_SLEEP_TIME)
+sleep 20
 balancer
-sleep(LONG_SLEEP_TIME)
-split 'STORE_SALES'
-sleep(LONG_SLEEP_TIME)
-balancer
-sleep(LONG_SLEEP_TIME)
-split 'STORE_SALES'
-sleep(LONG_SLEEP_TIME)
-balancer
-sleep(LONG_SLEEP_TIME)
-split 'STORE_SALES'
-sleep(LONG_SLEEP_TIME)
-balancer
-sleep(LONG_SLEEP_TIME)
+sleep 30
