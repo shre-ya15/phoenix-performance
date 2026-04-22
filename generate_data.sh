@@ -69,7 +69,12 @@ if [ $? -ne 0 ]; then
 fi
 
 echo "Building TPC-DS Data Generator"
-(cd tpcds-gen; make)
+(cd tpcds-gen; make) || exit 1
+TPC_JAR=$(ls tpcds-gen/target/tpcds-gen-*.jar 2>/dev/null | head -1)
+if [ ! -f "$TPC_JAR" ]; then
+	echo "ERROR: tpcds-gen did not produce target/tpcds-gen-*.jar (build failed?)" >&2
+	exit 1
+fi
 echo "TPC-DS Data Generator built, generating data"
 
 # Cap parallelism at 5k
@@ -82,7 +87,7 @@ hdfs dfs -mkdir -p ${DIR}
 hdfs dfs -ls ${DIR}/${SCALE}/store_sales > /dev/null
 if [ $? -ne 0 ]; then
 	echo "Generating store sales data at scale factor $SCALE."
-	(cd tpcds-gen; hadoop jar target/*.jar -d ${DIR}/${SCALE}/store_sales -s ${SCALE} -p ${PARALLEL} -t store_sales)
+	hadoop jar "$TPC_JAR" -d ${DIR}/${SCALE}/store_sales -s ${SCALE} -p ${PARALLEL} -t store_sales
 fi
 
 # Disabled because of a problem with the DATE datatype.
