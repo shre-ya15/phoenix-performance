@@ -93,6 +93,11 @@ if [ $? -ne 0 ]; then
 		cd "$GEN_ROOT" || exit 1
 		hadoop jar "target/$(basename "$TPC_JAR")" -d "${DIR}/${SCALE}/store_sales" -s "${SCALE}" -p "${PARALLEL}" -t store_sales
 	) || exit 1
+	if ! hdfs dfs -test -d "${DIR}/${SCALE}/store_sales"; then
+		echo "ERROR: Output directory missing: ${DIR}/${SCALE}/store_sales (MapReduce job likely failed)." >&2
+		echo "Hint: On many clusters YARN rejects jobs submitted as user hdfs (\"Requested user hdfs is banned\"). kinit as hbase or another allowed user and ensure HDFS paths are writable." >&2
+		exit 1
+	fi
 fi
 
 # Disabled because of a problem with the DATE datatype.

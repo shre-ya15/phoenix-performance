@@ -1,4 +1,7 @@
 # Copy to cluster-env.sh and adjust for your cluster (CDH, HDP, or tarball install).
+#
+# MapReduce note: many CDH clusters ban YARN applications for user "hdfs". Run generate_data.sh
+# with kinit as hbase (or another non-banned account) and use an HDFS work dir that user can write.
 # Scripts source cluster-env.sh from the repo root when present (same directory as
 # generate_data.sh / load_data.sh). cluster-env.sh is gitignored.
 #
